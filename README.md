@@ -1,69 +1,68 @@
-# Terraform + Ansible: Розгортання Nginx на EC2
+# Terraform + Ansible: Deploying Nginx on EC2
 
-## Опис проєкту
+## Project overview
 
-Цей репозиторій демонструє повний цикл розгортання простої веб-інфраструктури в AWS за допомогою Terraform та Ansible.
+This repository demonstrates an end-to-end deployment of a simple web stack in AWS using Terraform and Ansible.
 
-- **Terraform** створює 2 EC2 інстанси та security group з необхідними правилами.
-- **Ansible** підключається до створених інстансів, встановлює Docker та Docker Compose і піднімає контейнер Nginx через `docker-compose.yml`.
-- У результаті у браузері за публічними IP EC2 відкривається сторінка Nginx.
+- **Terraform** provisions two EC2 instances plus a security group with the necessary rules.
+- **Ansible** connects to the created instances, installs Docker and Docker Compose, and runs an Nginx container with `docker-compose.yml`.
+- As a result, browsing to the public IPs of the EC2 instances shows the default Nginx page.
 
-Репозиторій підходить як демонстрація для ДЗ/лабораторної роботи по темі _"Terraform + Ansible"_.
+The repo can be used as a reference implementation or homework/lab submission for the _“Terraform + Ansible”_ topic.
 
 ---
 
-## Інфраструктура Terraform
+## Terraform infrastructure
 
-Основні файли:
+Key files:
 
-- **`terraform.tf`** – ініціалізація провайдера AWS і базова конфігурація.
-- **`variables.tf`** – змінні для реґіону, типу інстанса, AMI, key pair та дозволених IP.
-- **`ec2.tf`** – опис EC2 інстансів та security group.
+- **`terraform.tf`** – provider initialization and backend configuration.
+- **`variables.tf`** – parameters for region, instance type, AMI, key pair, and allowed IPs.
+- **`ec2.tf`** – EC2 instances and the security group definition.
 
-### Змінні (`variables.tf`)
+### Variables (`variables.tf`)
 
-- **`aws_region`** – реґіон AWS (за замовчуванням `eu-central-1`).
-- **`vpc_cidr`, `vpc_pub_cidr`** – CIDR для VPC та публічної підмережі (у поточному варіанті можуть бути підготовлені до використання).
-- **`ami`** – ID AMI (Ubuntu), який використовується для EC2.
-- **`instance_type`** – тип EC2 інстансів (за замовчуванням `t3.micro`).
-- **`list_of_open_ports`** – список портів, які можуть бути відкриті зовні.
-- **`my_public_ip`** – публічний IP / CIDR, з якого дозволено SSH (порт 22).
-- **`key_name`** – назва AWS key pair, який використовується для доступу по SSH (за замовчуванням `ssh`).
+- **`aws_region`** – AWS region, default `eu-central-1`.
+- **`vpc_cidr`, `vpc_pub_cidr`** – CIDRs for the VPC and the public subnet (ready to be wired in if needed).
+- **`ami`** – AMI ID used for the EC2 instances (Ubuntu-based in the current example).
+- **`instance_type`** – instance type, default `t3.micro`.
+- **`list_of_open_ports`** – helper list with ports that may be exposed to the internet.
+- **`my_public_ip`** – CIDR that is allowed to reach SSH (port 22).
+- **`key_name`** – name of the AWS key pair used for SSH access, default `ssh`.
 
-### EC2 та Security Group (`ec2.tf`)
+### EC2 instances and security group (`ec2.tf`)
 
-Створюються:
+The module creates:
 
-- **2 EC2 інстанси**: `aws_instance.my-ec2-1` і `aws_instance.my-ec2-2`.
+- **Two EC2 instances**: `aws_instance.my-ec2-1` and `aws_instance.my-ec2-2`.
 
-  - Використовують змінні `ami`, `instance_type`, `key_name`.
-  - Повʼязані з security group `aws_security_group.my_sg`.
-  - Мають lifecycle `create_before_destroy = true` для бездаунтаймового оновлення.
+  - They reuse the `ami`, `instance_type`, and `key_name` variables.
+  - Both are attached to `aws_security_group.my_sg`.
+  - `create_before_destroy = true` prevents downtime during updates.
 
-- **Security Group `aws_security_group.my_sg`** з правилами:
-  - **ingress 22/tcp** – SSH лише з `var.my_public_ip`.
-  - **ingress 80/tcp** – HTTP для всіх (`0.0.0.0/0`).
-  - **egress any** – дозволено увесь вихідний трафік.
+- **Security group `aws_security_group.my_sg`** with the following rules:
 
-### Приклад життєвого циклу key pair
+  - **Ingress 22/tcp** – SSH limited to `var.my_public_ip`.
+  - **Ingress 80/tcp** – HTTP allowed from anywhere (`0.0.0.0/0`).
+  - **Egress any** – unrestricted outbound access.
 
-На одному зі скрінів показано:
+### Example key pair lifecycle
 
 ![Key pair lifecycle](img/add-key-pair-and-recreate-it-with-zerodown-using-terrrafrom-lifycycle.png)
 
-Це ілюструє використання Terraform lifecycle та оновлення ключів без простою інфраструктури.
+The screenshot shows how Terraform lifecycle rules help rotate keys without downtime.
 
 ---
 
-## Ansible
+## Ansible layer
 
-Ansible використовується для конфігурації вже створених EC2 інстансів як вебсерверів.
+Ansible configures the EC2 instances created by Terraform so they act as web servers.
 
-Основні файли:
+Key files:
 
-- **`ansible/inventory.ini`** – список хостів і SSH-параметри.
-- **`ansible/ansible.cfg`** – базова конфігурація Ansible.
-- **`ansible/playbook.yaml`** – плейбук для встановлення Docker/Docker Compose і запуску Nginx.
+- **`ansible/inventory.ini`** – hosts and SSH settings.
+- **`ansible/ansible.cfg`** – base Ansible configuration.
+- **`ansible/playbook.yaml`** – installs Docker, Docker Compose, and launches Nginx.
 
 ### Inventory (`ansible/inventory.ini`)
 
@@ -73,14 +72,14 @@ Ansible використовується для конфігурації вже 
 3.75.218.2
 
 [all:vars]
-ansible_user=ubuntu
-ansible_ssh_private_key_file=~/.ssh/ssh.pem
+ansible_user=ec2-user
+ansible_ssh_private_key_file=~/Downloads/ssh.pem
 ```
 
-- Група **`webservers`** містить IP обох EC2 інстансів.
-- Для всіх хостів налаштовано користувача `ubuntu` і шлях до приватного ключа `~/.ssh/ssh.pem`.
+- The group **`webservers`** contains the public IPs of both EC2 instances.
+- All hosts share the SSH user `ec2-user` and the private key path `~/Downloads/ssh.pem`.
 
-### Конфігурація Ansible (`ansible/ansible.cfg`)
+### Ansible configuration (`ansible/ansible.cfg`)
 
 ```ini
 [defaults]
@@ -88,24 +87,24 @@ host_key_checking = False
 interpreter_python = auto_silent
 ```
 
-- Вимкнута перевірка ключа хоста SSH (`host_key_checking = False`).
-- Ansible автоматично підбирає інтерпретатор Python.
+- Host key verification is disabled to avoid prompts during demos.
+- `auto_silent` lets Ansible pick the first available Python interpreter.
 
 ### Playbook (`ansible/playbook.yaml`)
 
-Основні кроки плейбуку:
+The playbook performs the following steps:
 
-1. **Оновлення кешу пакетів APT**.
-2. **Встановлення Docker (`docker.io`)**.
-3. **Встановлення Docker Compose (`docker-compose`)**.
-4. **Копіювання `docker-compose.yml`** з локальної машини на віддалені EC2 у `/home/ubuntu/docker-compose.yml`.
-5. **Запуск Nginx** через `docker-compose up -d` у каталозі `/home/ubuntu/`.
+1. Update the APT package cache.
+2. Install Docker (`docker.io`).
+3. Install Docker Compose (`docker-compose`).
+4. Copy the local `docker-compose.yml` to `/home/ubuntu/docker-compose.yml` on each EC2 host.
+5. Run `docker-compose up -d` and keep Nginx running in the background.
 
 ---
 
 ## Docker Compose
 
-Файл **`docker-compose.yml`** описує сервіс Nginx:
+`docker-compose.yml` describes a tiny Nginx service:
 
 ```yaml
 version: '3.8'
@@ -117,27 +116,27 @@ services:
     restart: always
 ```
 
-- Піднімається контейнер `nginx:latest`.
-- Порт **80** контейнера проброшено на порт **80** хоста.
-- Контейнер автоматично перезапускається при падінні.
+- Runs the official `nginx:latest` container.
+- Binds host port 80 to the container’s port 80.
+- Restarts automatically if the container crashes.
 
 ---
 
-## Формат здачі ДЗ
+## Submission checklist
 
-Нижче – пояснення щодо кожного пункту формату здачі.
+The repository already contains everything requested in the original assignment format.
 
-### 1. Код з створенням всього по завданню
+### 1. Terraform code for the entire infrastructure
 
-У цьому репозиторії вже є всі необхідні Terraform-файли для розгортання інфраструктури:
+Provided in:
 
 - `terraform.tf`
 - `variables.tf`
 - `ec2.tf`
 
-### 2. Код Ansible inventory, який створиться
+### 2. Ansible inventory
 
-Приклад `inventory.ini` для Ansible (заповнений IP створених інстансів):
+Located at `ansible/inventory.ini`:
 
 ```ini
 [webservers]
@@ -145,113 +144,61 @@ services:
 3.75.218.2
 
 [all:vars]
-ansible_user=ubuntu
-ansible_ssh_private_key_file=~/.ssh/ssh.pem
+ansible_user=ec2-user
+ansible_ssh_private_key_file=~/Downloads/ssh.pem
 ```
 
-Цей файл використовується для підключення Ansible до EC2.
+### 3. Ansible playbook
 
-### 3. Код Ansible playbook YAML file
+`ansible/playbook.yaml` installs Docker/Docker Compose, copies the compose file, and brings Nginx up on all hosts in the `webservers` group.
 
-Плейбук знаходиться у `ansible/playbook.yaml` та відповідає вимогам завдання:
+### 4. Deployment screenshots
 
-- Встановлює Docker та Docker Compose.
-- Копіює `docker-compose.yml`.
-- Піднімає Nginx контейнер на кожному хості з групи `webservers`.
+All screenshots are stored in the `img/` directory and summarized below.
 
-### 4. Скріни розгортання інфраструктури, роботи Ansible, результат підняття
+#### 4.1 Terraform provisioning
 
-Усі необхідні скріни розміщені в каталозі `img/` і продубльовані нижче.
-
-#### 4.1. Розгортання інфраструктури Terraform
-
-- **Створення key pair та оновлення без даунтайму**:
-
+- **Key pair rotation without downtime**  
   ![Key pair lifecycle](img/add-key-pair-and-recreate-it-with-zerodown-using-terrrafrom-lifycycle.png)
 
-- **Успішне створення 2 EC2 інстансів**:
-
+- **Two EC2 instances created**  
   ![2 EC2 instances created](img/success-created-2-ec2-instances.png)
 
-#### 4.2. Робота Ansible
+#### 4.2 Ansible execution
 
-- **Ping усіх хостів inventory (`ansible -i inventory.ini all -m ping`)**:
-
+- **Ping all hosts (`ansible -i inventory.ini all -m ping`)**  
   ![Ansible ping all](img/sucess-ansible-i-inventory-ini-all-ping-pong.png)
 
-- **Успішне встановлення необхідних пакетів Ansible на хости**:
-
+- **Packages installed on the hosts**  
   ![Ansible install to host](img/success-ansible-install-to-host.png)
 
-- **Успішний запуск плейбуку**:
-
+- **Playbook run**  
   ![Ansible run playbook](img/success-ansible-run-playbook.png)
 
-#### 4.3. Результат підняття (перевірка в браузері)
+#### 4.3 Result validation
 
-- **Перевірка роботи Nginx по HTTP на першому IP**:
-
+- **Nginx served over HTTP (host 1)**  
   ![Nginx works 1](img/success-show-nginx-work-by-http:ip.png)
 
-- **Перевірка роботи Nginx по HTTP на другому IP**:
-
+- **Nginx served over HTTP (host 2)**  
   ![Nginx works 2](img/success-show-nginx-work-by-http:ip-2.png)
 
-### 5. Скріни видалення всього створеного
+### 5. Destroy screenshots
 
-Для повноти ДЗ потрібно показати видалення всієї інфраструктури командою на кшталт:
-
-```bash
-terraform destroy
-```
-
-Скрін(и) з виконанням `terraform destroy` слід додати до каталогу `img/` (наприклад `img/terraform-destroy.png`) і, за потреби, доповнити цей README окремим підрозділом.
+Add any required proof of `terraform destroy` or manual cleanup here (use the images in `img/` or add new ones).
 
 ---
 
-## Приклад послідовності дій
-
-### Крок 1: Розгортання інфраструктури Terraform
+## How to run everything
 
 ```bash
+cd Terraform-Ansible
 terraform init
-terraform plan
-terraform apply
+terraform apply   # creates EC2 and the security group
+
+cd ansible
+ansible -i inventory.ini all -m ping
+ansible-playbook -i inventory.ini playbook.yaml
 ```
 
-Після `terraform apply` будуть створені 2 EC2 інстанси та security group. Їхні IP можна використати для заповнення `ansible/inventory.ini`.
-
-### Крок 2: Налаштування Ansible
-
-1. Переконайся, що `ansible/inventory.ini` містить актуальні публічні IP.
-2. Перевір підключення:
-
-   ```bash
-   ansible -i ansible/inventory.ini all -m ping
-   ```
-
-3. Запусти плейбук:
-
-   ```bash
-   ansible-playbook -i ansible/inventory.ini ansible/playbook.yaml
-   ```
-
-### Крок 3: Перевірка в браузері
-
-Відкрий у браузері `http://<public_ip>` для кожного інстанса й переконайся, що відображається сторінка Nginx.
-
-### Крок 4: Видалення інфраструктури
-
-Після перевірки роботи:
-
-```bash
-terraform destroy
-```
-
-Це видалить EC2 інстанси та всі створені Terraform ресурси.
-
----
-
-## Висновок
-
-Цей проєкт показує, як обʼєднати Terraform (створення інфраструктури) та Ansible (конфігурація серверів) для автоматизованого розгортання контейнеризованого вебдодатку (Nginx) на EC2. README містить опис коду, формат здачі ДЗ та всі необхідні скріншоти для демонстрації виконаної роботи.
+Once provisioning finishes, open `http://<public-ip>` for either EC2 instance and you should see the Nginx welcome page.
