@@ -1,0 +1,30 @@
+---
+- name: Install and configure webservers
+  hosts: webservers
+  become: true
+  tasks:
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+
+    - name: Install docker
+      apt:
+        name: docker.io
+        state: latest
+
+    - name: Install docker compose
+      apt:
+        name: docker-compose
+        state: latest
+
+    - name: Copy docker-compose from host to remote EC2 instances
+      copy:
+        src: '../docker-compose.yml'
+        dest: '/home/ubuntu/docker-compose.yml'
+        mode: '0644'
+
+    - name: run Nginx using docker compose
+      command: docker-compose up -d
+
+      args:
+        chdir: /home/ubuntu/
